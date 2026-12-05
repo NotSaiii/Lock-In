@@ -1,0 +1,87 @@
+# Lock-In Tracker: Sai Krishna's Board Exam Study Tracker
+
+Server-side timer, break allowance, password-protected dashboard, Postgres database,
+real parent emails through Resend, analytics with an interactive 3D chart.
+
+It runs **two ways** with the same code:
+
+| | Database | How |
+|---|---|---|
+| **On your PC** | built-in (nothing to install) | `npm install` then `npm start` |
+| **On Vercel (free)** | Neon Postgres (free) | steps below |
+
+---
+## A. Run on your PC
+
+Needs Node.js 22 or newer (the package requires Node 22).
+
+```
+npm install
+copy .env.example .env      (Mac/Linux: cp .env.example .env)
+node local.js
+```
+Open the address it prints (usually http://localhost:3000). First time: create your password.
+Your data is saved in the `data` folder. Keep the window open while you study.
+
+---
+## B. Put it online on Vercel (free)
+
+You need free accounts at **github.com**, **neon.tech** and **vercel.com**.
+
+**1. Database (Neon)**
+1. neon.tech -> Sign up -> Create project (any name).
+2. On the project dashboard click **Connect**, select Node.js, and copy the pooled connection string (starts with `postgresql://`). Keep it: this is `DATABASE_URL`.
+
+**2. Code on GitHub**
+1. github.com -> New repository -> make it **Private**.
+2. Click **uploading an existing file** and drag in everything inside the `lockin` folder (not `node_modules`, `.env` or `data`). Commit. The `app.js` file is the Express entry point Vercel detects.
+
+**3. Deploy on Vercel**
+1. vercel.com -> Add New -> **Project** -> import your GitHub repo.
+2. Vercel detects `app.js` as an Express app. Leave Build Command and Output Directory empty. Keep the project root set to the folder containing `app.js` and `vercel.json`.
+3. Open **Environment Variables** and add:
+
+| Name | Value |
+|---|---|
+| `DATABASE_URL` | the Neon connection string |
+| `APP_PASSWORD` | your dashboard password (8+ characters) |
+| `APP_TIMEZONE` | `Asia/Kolkata` |
+| `CRON_SECRET` | any long random text (for example 30 random letters/numbers) |
+| `RESEND_API_KEY` | your Resend key |
+| `RESEND_FROM` | `Lock-In Tracker <tracker@yourdomain.com>` |
+
+4. Click **Deploy**. Open the link Vercel gives you and sign in with `APP_PASSWORD`.
+
+**Daily summary on Vercel:** the Cron job in `vercel.json` invokes the protected endpoint once per day at 16:45 UTC (10:15 PM Asia/Kolkata). Vercel Cron schedules use UTC. This scheduled time applies to the production deployment. The "summary time" setting is only used when running on your PC.
+
+**Good to know:** the first request after a quiet period can take a couple of seconds to wake up.
+The timer itself is unaffected because it is calculated from saved timestamps.
+
+---
+## Email setup (Resend)
+
+1. resend.com -> create an API key -> `RESEND_API_KEY`.
+2. **Quick test:** keep `RESEND_FROM=Lock-In Tracker <onboarding@resend.dev>`. Resend only delivers that sandbox sender to
+   the email you signed up to Resend with.
+3. **Both parents:** verify a domain you own in Resend (Domains -> Add Domain), then set `RESEND_FROM` to an address on it.
+4. In **Settings** save both emails and press **Send test email**. The page shows Sent or Failed per parent, with Resend's exact error.
+
+Emails sent, one copy to each parent: session start, session end, daily summary. Every attempt is in the **Email delivery log**.
+
+## How the rules work
+
+- The **server owns the clock.** A session is stored as start/stop segments and elapsed time is computed from real
+  timestamps, so refreshing, closing the tab or switching device never resets it. The database allows only one unfinished session.
+- **Breaks:** 3 hours studied unlocks a 30-minute break, 6 hours unlocks a second (max 2 a day). Breaks never count as study time.
+  **Pausing also uses break time**, so extra breaks are deducted (shown as overdrawn if you go over).
+- **Sunday** is exempt: it never breaks your streak or counts against the completion rate.
+- Study that crosses midnight is split correctly between the two days.
+
+## Project layout
+```
+app.js              Express app: API + website (the entry point on Vercel)
+local.js            starts it on your PC                  vercel.json daily cron
+src/db.js           Postgres (Neon) or built-in local     src/core.js timer, breaks, streak, analytics
+src/email.js        Resend + templates + log              src/auth.js password + sessions
+public/             website (3D orb, 3D chart, pages)
+```
